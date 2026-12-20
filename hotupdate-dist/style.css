@@ -194,7 +194,7 @@ button:focus-visible, input:focus-visible, summary:focus-visible{
   text-overflow:ellipsis; }
 
 /* ---------- 警告橫幅：全畫面最大字，語意色只在此與最近卡 ---------- */
-.banner{ position:relative; z-index:5; flex:none; min-height:52px; max-height:76px; overflow:hidden;
+.banner{ position:relative; z-index:5; flex:none; min-height:52px; max-height:110px; overflow:hidden;
   display:none; align-items:center; justify-content:center;
   padding:8px 16px; border-radius:var(--radius-tile); text-align:center;
   font-size:clamp(18px,5.2vw,22px); font-weight:700; line-height:1.32;
@@ -325,7 +325,7 @@ button:focus-visible, input:focus-visible, summary:focus-visible{
   border:1px solid var(--rim); background:var(--overlay-dark);
   border-radius:var(--radius-tile); padding:9px 14px;
   font-size:13.5px; line-height:1.5; color:var(--on-dark-2);
-  max-height:76px; overflow:hidden; pointer-events:none;
+  max-height:110px; overflow:hidden; pointer-events:none;
   backdrop-filter:blur(14px); -webkit-backdrop-filter:blur(14px); }
 .start-status.show{ display:block; }
 .start-status.warn{ border-color:var(--caution-border);
@@ -459,7 +459,7 @@ button:focus-visible, input:focus-visible, summary:focus-visible{
 
 /* 意圖未確認 toast：浮在按鈕列上方，不擋按鈕、不蓋 sheet header */
 .intent-notice{ display:none; position:absolute; z-index:95;
-  left:0; right:0; bottom:78px; padding:10px 16px;
+  left:0; right:0; top:124px; padding:10px 16px;
   border-radius:var(--radius-tile); text-align:center;
   background:var(--glass-opaque); border:1px solid var(--caution-border);
   color:var(--ink); font-size:14.5px; font-weight:600; line-height:1.45;
