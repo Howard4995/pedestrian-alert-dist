@@ -65,6 +65,15 @@
      （擷取後 1.2 秒降級）同一綠窗，不再多給 0.3 秒。 */
   var STALE_STATE_MS = 1200;
   var staleShown = false;
+  /* stale 畫面是否真的畫完（DOM / BEV 分開記）：staleShown 只代表
+     語意上已進入 stale，不代表重畫成功。舊寫法先 latch staleShown
+     再畫，DOM 或 drawBev 任一 throw 後，後續 showStale 全被
+     early-return 擋掉，舊雷達/綠色殘留到下一幀成功 render 為止
+     （快照持續中斷時即永久殘留）。改為未畫完不 latch：下一次
+     showStale（100ms 輪詢/到期計時/resize/回前景）或 500ms
+     重試計時器只補畫失敗的那一半，直到畫完或新快照恢復。 */
+  var staleDomPainted = false, staleBevPainted = false;
+  var staleRetryTimer = null;
   var sheetOpen = false;
   var sheetLocalChangeAt = 0;  // 本地開關 sheet 時刻（原生回送同步防打架）
   var bootAt = monoNow();
@@ -224,37 +233,152 @@
     if (o.level === "caution") return "#ffc531";
     return green ? "#2ee66b" : "#7d94a8";
   }
+  /* distText 交叉驗證（雷達圖殘留2）：distText 由原生組字
+     （WarningEngine fmtDist 成熟精確值 / fmtColdDist 新目標
+     粗桶，WebUI 無從得知當下是哪一種），舊寫法 BEV 標籤與
+     chips 直接顯示，文字與數值 dist 脫節（竄改/半套快照/
+     原生組字漂移）時會假顯示一個與雷達圖位置矛盾的距離。
+     此處鏡像原生兩種組字規則複驗：文字須與 dist/tooClose
+     至少一種合法組字吻合才原樣顯示，不吻合一律「距離未知」
+     （只降級該標籤，不整包 stale——警告等級/位置仍照常）。
+     數值型以容差驗而非字串全等：原生 %.1f 與 JS toFixed 在
+     .x5 邊界捨入方向不同，且 dist 傳輸時已四捨五入到
+     小數 3 位（WebBridge clampOpt），全等會誤殺合法值；
+     容差 = 組字步距一半（<4m 步距 0.1、4–6m 步距 0.5）
+     + 傳輸捨入 0.001，假值偏離一個步距即被擋。粗桶邊界
+     同理給 0.001 傳輸捨入寬限。 */
+  function verifiedDistText(o) {
+    var text = o && o.distText;
+    if (typeof text !== "string" || !text) return "距離未知";
+    var d = o.dist;
+    /* 太近只認 tooClose 旗標（原生 fmt* 首查 tooClose，
+       dist 可為 null 或裁切 cap 值）；tooClose 為 false 時
+       出現「太近」即不一致。反之 tooClose 為 true 但文字
+       是數值/粗桶：provisional 首見障礙的 tooClose 欄位含
+       dist<0.8、組字只看 det.tooClose（WarningEngine
+       provisional 分支），dist<0.8 時該文字仍與數值一致，
+       落入下方數值驗證，不誤殺。 */
+    if (text === "太近")
+      return o.tooClose === true ? text : "距離未知";
+    if (!isNum(d) || d < 0) return "距離未知";
+    if (o.tooClose === true && d >= 0.8) return "距離未知";
+    /* cold 粗桶（fmtColdDist）：邊界 1.5/3/5，含傳輸寬限 */
+    var eps = 0.001;
+    if ((text === "很近" && d < 1.5 + eps) ||
+        (text === "約2–3公尺" && d >= 1.5 - eps && d < 3 + eps) ||
+        (text === "約3–5公尺" && d >= 3 - eps && d < 5 + eps) ||
+        (text === "較遠" && d >= 5 - eps))
+      return text;
+    /* 成熟值（fmtDist）：>6 只給「6公尺以上」（傳輸捨入後
+       6.0004 會變 6.0，故 >=6-eps 即放行）；其餘「約N.N公尺」
+       嚴格格式 + 步距容差，4m 以上 N 須為 0.5 的倍數。 */
+    if (text === "6公尺以上")
+      return d >= 6 - eps ? text : "距離未知";
+    var m = /^約(\d+\.\d)公尺$/.exec(text);
+    if (!m || d > 6 + eps) return "距離未知";
+    var n = parseFloat(m[1]);
+    if (d >= 4 - eps) {
+      if (Math.abs(n * 2 - Math.round(n * 2)) > 1e-9 ||
+          Math.abs(n - d) > 0.25 + eps) return "距離未知";
+    } else if (Math.abs(n - d) > 0.05 + eps) {
+      return "距離未知";
+    }
+    return text;
+  }
 
   /* ---------- BEV 地面可見區 ----------
      首選原生 bev.visiblePolygon（Geometry.visibleLatRangeM，
-     含 tiltBias/roll、已保守內縮，第5輪整合D）；與 blindZoneM
-     交叉驗證前緣不符（多邊形宣稱看得比盲區更近）整區不宣稱，
-     不退回重建掩蓋資料衝突。原生未給（null/缺欄）才保守重建：
-     舊楔形以對稱 hfov 畫到 6m 高估近處側邊覆蓋，實際地面
-     可見區受 tilt（盲區前緣）、roll（左右不對稱）、vfov 限制；
-     重建以 longEdgeFov + 直向 720×1280 假設推 vfov 並保守
-     縮小（焦距比 ×0.94、橫向內縮），與 hfov/blindZoneM 交叉
-     驗證不符就整區不宣稱可見（全暗 + 標示未知）。 */
+     含 tiltBias/roll、已保守內縮，第5輪整合D）；形狀/範圍/前緣
+     任一不合規整區不宣稱（invalid），不退回重建掩蓋資料衝突。
+     原生未給（null/缺欄）才保守重建：舊楔形以對稱 hfov 畫到 6m
+     高估近處側邊覆蓋，實際地面可見區受 tilt（盲區前緣）、roll
+     （左右不對稱）、vfov 限制；重建以 longEdgeFov + 直向
+     720×1280 假設推 vfov 並保守縮小（焦距比 ×0.94、橫向內縮），
+     與 hfov/blindZoneM 交叉驗證不符就整區不宣稱可見
+     （全暗 + 標示未知）。 */
   function nativeVisiblePolygon(p, rangeM) {
     var poly = p.bev && p.bev.visiblePolygon;
     if (poly == null) return null;      // 未給：走保守重建
     if (!p.isRunning || !p.gateReady) return null;
-    var nearD = Infinity, nearLeft = null, nearRight = null;
-    poly.forEach(function (pt) {
-      if (pt[1] < nearD) nearD = pt[1];
-    });
-    poly.forEach(function (pt) {
-      if (Math.abs(pt[1] - nearD) < 0.001) {
-        if (nearLeft == null || pt[0] < nearLeft) nearLeft = pt[0];
-        if (nearRight == null || pt[0] > nearRight) nearRight = pt[0];
-      }
-    });
-    /* 前緣不可比原生盲區近 0.35m 以上（內縮只會更遠）；
-       盲區未知（0/哨兵）時無從交叉驗證，不宣稱。 */
+    var invalid = { invalid: true };
+    /* 形狀（生產者契約，WebBridge.webPayload）：左緣近→遠＋右緣
+       遠→近的配對列環，逐列 0.2m、至少 2 列。舊驗證只看最近點，
+       三角形/蝴蝶結（自交）/單點尖刺/缺口橋接都能宣稱覆蓋；
+       配對列＋dist 嚴格遞增＋每列 left<right 在數學上保證環
+       簡單不自交（左右緣皆為 dist 的函數圖形、列內插值恆
+       left<right），不合此形狀一律不宣稱。 */
+    if (!isNum(rangeM) || rangeM < 1 || rangeM > 20 ||
+        !Array.isArray(poly) || poly.length < 4 || poly.length > 128 ||
+        poly.length % 2 !== 0) return invalid;
+    /* 前緣交叉驗證的基準須先成立：盲區未知（0/哨兵 99）無從
+       驗證；roll 超警告閘門（25°）原生不應給多邊形；直向
+       hfov 超 70° 不合 720×1280 幾何（長邊上限 85° 時約 55°）。 */
     if (!(p.blindZoneM > 0 && p.blindZoneM < 90) ||
-        nearD < p.blindZoneM - 0.35 || nearD > rangeM ||
-        nearLeft == null || !(nearLeft < nearRight))
-      return { invalid: true };
+        !isNum(p.rollDeg) || Math.abs(p.rollDeg) > 25.5 ||
+        !isNum(p.hfovDeg) || p.hfovDeg < 10 || p.hfovDeg > 70)
+      return invalid;
+    var height = (p.settings && isNum(p.settings.phoneHeightM) &&
+        p.settings.phoneHeightM >= 0.8 && p.settings.phoneHeightM <= 1.4) ?
+      p.settings.phoneHeightM : 1.4;
+    var corridorHalf = (p.bev && isNum(p.bev.corridorHalfM) &&
+        p.bev.corridorHalfM > 0 && p.bev.corridorHalfM <= 3) ?
+      p.bev.corridorHalfM : CORRIDOR_HALF;
+    /* 範圍物理上限：地面點到鏡頭的斜距 sqrt(dist²+h²) 乘上
+       橫向射線斜率。aMax=tan(hfov/2)；roll 使長邊視野混入
+       橫向，bMax 以直向比例 aMax×1280/720 估（追隨原生有效
+       FOV，含校準/硬體值）。係數以原生幾何掃描校準
+       （tilt 50–90/roll ±25/h 0.8–1.4/長邊 40–85）：合法列寬
+       ≤2·coef·斜距的 0.94 倍、|lat| ≤coef·斜距的 1.24 倍，
+       此處各留約 15% 餘裕；舊 schema 的 lat ±20m/dist 20m
+       宣稱在此被擋（雷達 rangeM 外、視野外皆不宣稱）。 */
+    var aMax = Math.tan(p.hfovDeg * Math.PI / 360);
+    var bMax = aMax * 1280 / 720;
+    var sinRoll = Math.sin(p.rollDeg * Math.PI / 180);
+    var coef = Math.sqrt(aMax * aMax + bMax * bMax * sinRoll * sinRoll);
+    var rows = poly.length / 2, prevDist = null;
+    var nearD = null, nearLeft = null, nearRight = null;
+    for (var i = 0; i < rows; i++) {
+      var lp = poly[i], rp = poly[poly.length - 1 - i];
+      if (!Array.isArray(lp) || lp.length !== 2 ||
+          !Array.isArray(rp) || rp.length !== 2 ||
+          !isNum(lp[0]) || !isNum(lp[1]) ||
+          !isNum(rp[0]) || !isNum(rp[1])) return invalid;
+      var dist = lp[1];
+      /* 配對列同 dist（生產者 fin 3 位小數，容差 0.01）；列距
+         0.1–0.3m（生產者 0.2m）：跳列＝跨缺口橋接假可見區，
+         重複列＝退化環，皆不宣稱。dist 不出雷達範圍、前緣
+         不近於首列 0.2m（容差至 0.19）。 */
+      if (Math.abs(rp[1] - dist) > 0.01 ||
+          dist < 0.19 || dist > rangeM + 0.01 ||
+          (prevDist != null &&
+           (dist - prevDist < 0.1 || dist - prevDist > 0.3)) ||
+          !(lp[0] < rp[0])) return invalid;
+      var reach = Math.sqrt(dist * dist + height * height);
+      if (Math.abs(lp[0]) > 1.45 * coef * reach + 0.05 ||
+          Math.abs(rp[0]) > 1.45 * coef * reach + 0.05 ||
+          rp[0] - lp[0] > 2.3 * coef * reach + 0.05) return invalid;
+      if (i === 0) { nearD = dist; nearLeft = lp[0]; nearRight = rp[0]; }
+      prevDist = dist;
+    }
+    /* 面積與繞向：左近→遠＋右遠→近的鞋帶和恆負；面積近零
+       （全程髮絲寬）是退化宣稱。合法掃描最小面積約 0.73m²，
+       門檻 0.05m² 只擋退化，不誤殺窄視野。 */
+    var area2 = 0;
+    for (var j = 0; j < poly.length; j++) {
+      var cur = poly[j], nxt = poly[(j + 1) % poly.length];
+      area2 += cur[0] * nxt[1] - nxt[0] * cur[1];
+    }
+    if (!(area2 < -0.1)) return invalid;
+    /* 前緣：不可比盲區近 0.35m 以上（內縮只會更遠，宣稱看得
+       更近＝假覆蓋）；也不可比盲區遠 0.45m 以上——合法首列
+       至多盲區外一列（掃描 max +0.20m），更遠代表多邊形與
+       盲區不同源/過期，整區不宣稱而非只畫遠處假裝近處未知
+       已標示。前緣區間須與走廊相交：合法首列恆交走廊
+       （roll 側邊條最偏仍交 ±0.6m），整段偏在走廊外卻以
+       nearD 錨定近盲區扇形/綠色前置是假宣稱。 */
+    if (nearD < p.blindZoneM - 0.35 || nearD > p.blindZoneM + 0.45 ||
+        nearRight < -corridorHalf || nearLeft > corridorHalf)
+      return invalid;
     return { ring: poly, nearD: nearD,
              left: [{ lat: nearLeft, dist: nearD }],
              right: [{ lat: nearRight, dist: nearD }] };
@@ -550,7 +674,7 @@
       o._bevX = x; o._bevY = y;
     });
     if (target && p.gateReady && p.isRunning) {
-      var text = target.distText;
+      var text = verifiedDistText(target);
       ctx.font = "700 14px 'PingFang TC','Microsoft JhengHei',sans-serif";
       while (ctx.measureText(text).width > w - 24 && text.length > 4)
         text = text.slice(0, -2) + "…";
@@ -1086,9 +1210,12 @@
         Math.abs(bevP.blindZoneM - p.blindZoneM) > 0.02 ||
         bevP.gateReady !== p.gateReady) return false;
     /* bev.visiblePolygon：null/缺欄=原生未給（保守重建）；帶了
-       必須是 3–128 點 [lat,dist] 有限值環，畸形整包無效，
-       不畫半套覆蓋宣稱。與 blindZoneM 的語意交叉驗證在
-       nativeVisiblePolygon（衝突時不宣稱，不整包 stale）。 */
+       必須是 3–128 點 [lat,dist] 有限值環，型別畸形整包無效，
+       不畫半套覆蓋宣稱。此處只把關型別/粗範圍，形狀（配對列
+       環）/物理範圍（rangeM、FOV 斜率上限）/前緣（盲區雙向、
+       走廊相交）的語意驗證在 nativeVisiblePolygon——不合規只
+       不宣稱覆蓋（全暗+未知、綠色前置不成立），不整包 stale
+       蓋掉警告顯示。 */
     if ("visiblePolygon" in bevP && bevP.visiblePolygon != null) {
       var vp = bevP.visiblePolygon;
       if (!Array.isArray(vp) || vp.length < 3 || vp.length > 128)
@@ -1226,8 +1353,9 @@
 
   /* fail-closed 畫面：狀態中斷/快照無效/render 例外共用。本身永不 throw
      （它就是例外路徑的落點）；安全面（橫幅/巨字卡）先寫，BEV 最後且
-     獨立 try，畫布壞掉不擋橫幅。冪等：已顯示 stale 時直接返回，
-     避免壞快照 10Hz 重複刷 DOM。 */
+     獨立 try，畫布壞掉不擋橫幅。冪等只限「已畫完」：DOM/BEV 任一
+     重畫失敗不 latch，後續呼叫/重試計時器補畫失敗的那一半，
+     避免壞快照 10Hz 重複刷 DOM、也不讓舊畫面永久殘留。 */
   /* stale 期間停用啟動/靜音/設定控制（停止鈕保留）：狀態不明時
      不讓使用者以為操作有生效；恢復 render 成功後重新啟用。 */
   function setControlsEnabled(enabled) {
@@ -1246,26 +1374,87 @@
       }
     } catch (e) {}
   }
+  /* stale BEV 重畫：先試完整 drawBev（閘門關/未偵測/無障礙的
+     灰色圖；last 為 null 時用合成空快照，不再跳過不畫）。完整
+     重畫 throw（payload 欄位異常/canvas 尺寸異常等）時退回不
+     依賴 payload 的最小清除：清畫布 + 灰底 + 未知文案，保證
+     舊雷達不殘留。兩者皆 throw（context 失效等）回 false，
+     由 showStale 排重試，不 latch。最小清除成功即算畫完，
+     不每 500ms 重試注定失敗的完整 drawBev 造成閃爍。 */
+  function drawStaleBev() {
+    try {
+      drawBev(last ? Object.assign({}, last,
+        { gateReady: false, isRunning: false, obstacles: [] }) :
+        { level: "notReady", gateReady: false, isRunning: false,
+          obstacles: [] });
+      return true;
+    } catch (e) {}
+    try {
+      if (!bctx) bctx = bev.getContext("2d");
+      var s = fitCanvas(bev);
+      bctx.setTransform(s.dpr, 0, 0, s.dpr, 0, 0);
+      bctx.clearRect(0, 0, s.w, s.h);
+      bctx.fillStyle = "#E9EBEE"; bctx.fillRect(0, 0, s.w, s.h);
+      bctx.fillStyle = "rgba(60,70,80,.95)";
+      bctx.font = "700 13px 'PingFang TC',sans-serif";
+      bctx.textAlign = "center"; bctx.textBaseline = "middle";
+      bctx.fillText("狀態未知 · 前方未知", s.w / 2, Math.min(24, s.h / 2));
+      bctx.textAlign = "left";
+      return true;
+    } catch (e) {}
+    /* fitCanvas 本身失敗時用畫布現有尺寸硬清，不依賴版面量測 */
+    try {
+      if (!bctx) bctx = bev.getContext("2d");
+      if (!(bev.width > 0) || !(bev.height > 0)) return false;
+      bctx.setTransform(1, 0, 0, 1, 0, 0);
+      bctx.clearRect(0, 0, bev.width, bev.height);
+      bctx.fillStyle = "#E9EBEE";
+      bctx.fillRect(0, 0, bev.width, bev.height);
+      return true;
+    } catch (e) { return false; }
+  }
+  /* stale 未畫完時的自癒重試：不靠下一個外部事件（驗證失敗
+     進 stale 時 100ms 輪詢未必再呼叫 showStale）。500ms 節奏
+     有界重試，畫完或新快照恢復（staleShown 清除）即停。 */
+  function scheduleStaleRetry() {
+    if (staleRetryTimer) return;
+    staleRetryTimer = setTimeout(function () {
+      staleRetryTimer = null;
+      if (staleShown && !(staleDomPainted && staleBevPainted))
+        showStale();
+    }, 500);
+  }
   function showStale() {
-    if (staleShown) return;
+    /* 已 stale 且 DOM/BEV 都真的畫完才冪等返回；任一半失敗
+       就只補畫失敗的那一半（見 staleDomPainted 註解）。 */
+    if (staleShown && staleDomPainted && staleBevPainted) return;
+    var firstEntry = !staleShown;
     staleShown = true;
-    if (depthExpiryTimer) {
-      clearTimeout(depthExpiryTimer); depthExpiryTimer = null;
+    if (firstEntry) {
+      /* 強制重畫路徑（failRender forceRedraw/過期快照）先把
+         staleShown 清掉再進來，此處重置畫完旗標確保全重畫，
+         不被上一輪的 painted 旗標跳過。副作用（取消未確認
+         意圖/停用控制）只在首次進入做：補畫重試不可取消
+         使用者在 stale 期間按下的停止意圖。 */
+      staleDomPainted = false; staleBevPainted = false;
+      if (depthExpiryTimer) {
+        clearTimeout(depthExpiryTimer); depthExpiryTimer = null;
+      }
+      /* 未確認意圖一律取消：stale 時不可重送啟動/靜音/清除，
+         按鈕退回最後已知狀態（停止路徑保留）。 */
+      clearPendingRun();
+      clearPendingMute();
+      cancelClearRetry();
+      if (sheetIntentTimer) { clearTimeout(sheetIntentTimer); sheetIntentTimer = null; }
+      setControlsEnabled(false);
+      lastBannerKey = ""; lastNearestHtml = ""; lastListKey = "";
     }
-    /* 未確認意圖一律取消：stale 時不可重送啟動/靜音/清除，
-       按鈕退回最後已知狀態（停止路徑保留）。 */
-    clearPendingRun();
-    clearPendingMute();
-    cancelClearRetry();
-    if (sheetIntentTimer) { clearTimeout(sheetIntentTimer); sheetIntentTimer = null; }
-    setControlsEnabled(false);
-    lastBannerKey = ""; lastNearestHtml = ""; lastListKey = "";
     var wasRunning = !!(last && last.isRunning);
     var msg = "⚠ 狀態更新中斷，無法確認前方是否安全";
     var sub = wasRunning ?
       "警告聲音與震動狀態未知，請停下並自己看路；可按「停止」，持續中斷請重新開啟 App" :
       "請自己看路；持續中斷請重新開啟 App";
-    try {
+    if (!staleDomPainted) try {
       announceStale(msg + "。" + sub);
       var boot = $("bootLoader");
       if (boot && !last) {
@@ -1328,11 +1517,12 @@
       }
       settingsNotice("狀態更新中斷，設定已停用；實際狀態以原生恢復回送為準。");
       applyModalInert();
-    } catch (e) {}
-    try {
-      if (last) drawBev(Object.assign({}, last,
-        { gateReady: false, isRunning: false, obstacles: [] }));
-    } catch (e) {}
+      staleDomPainted = true;
+    } catch (e) { staleDomPainted = false; }
+    /* BEV 與 DOM 分開補畫：DOM 中途 throw 不擋雷達清除，
+       雷達失敗也不重刷已畫好的橫幅/巨字。 */
+    if (!staleBevPainted) staleBevPainted = drawStaleBev();
+    if (!(staleDomPainted && staleBevPainted)) scheduleStaleRetry();
   }
 
   function renderBody(p) {
@@ -1512,7 +1702,7 @@
         o.level === "danger" ? "chip-danger" :
         o.level === "caution" ? "chip-caution" :
         ds.green ? "chip-clear" : "chip-slate";
-      return { text: dir, dist: o.distText, cls: chipCls };
+      return { text: dir, dist: verifiedDistText(o), cls: chipCls };
     });
     if ((p.obstacles || []).length > 3)
       items.push({ text: "另有 " + (p.obstacles.length - 3) + " 個", dist: "", cls: "" });
@@ -1882,6 +2072,11 @@
     }
     if (staleShown) {
       staleShown = false;
+      /* 恢復成功：停掉 stale 補畫重試（計時器回呼本身也有
+         staleShown 把關，此處清掉不留懸空計時器）。 */
+      if (staleRetryTimer) {
+        clearTimeout(staleRetryTimer); staleRetryTimer = null;
+      }
       setControlsEnabled(true);
       paintStartButton(pendingRun ? pendingRun.running : p.isRunning,
         !!pendingRun);
@@ -1945,7 +2140,11 @@
     render: render
   };
   window.addEventListener("resize", function () {
-    if (!last || staleShown) return;
+    /* stale 中 resize/旋轉：畫布尺寸已變，舊 stale 圖被拉伸/
+       裁切且舊寫法直接 return 永不重畫。強制補畫 stale BEV
+       （灰圖/最小清除，不閃舊綠），失敗由重試計時器接手。 */
+    if (staleShown) { staleBevPainted = false; showStale(); return; }
+    if (!last) return;
     /* resize 重畫舊快照前先判年齡，過期直接 stale 不閃舊綠 */
     if (lastStale(monoNow())) { showStale(); return; }
     try { drawBev(last); } catch (e) { showStale(); }
@@ -1969,6 +2168,9 @@
          新鏈（不論舊鏈旗標狀態，平行鏈 seq 去重），仍須雙
          rAF 證明現行/stale 畫面上屏才送，不以計時器冒充。 */
       if (pendingRender) drainPendingRender();
+      /* 已 stale 時回前景強制補畫 BEV：背景期間 canvas 可能被
+         系統回收清空，painted 旗標還在不代表像素還在。 */
+      else if (staleShown) { staleBevPainted = false; showStale(); }
       else if (lastStale(monoNow())) showStale();
       schedulePaintAck(pendingAckSeq, pendingAckGen, true);
     }
@@ -1981,6 +2183,7 @@
   });
   window.addEventListener("pageshow", function (e) {
     if (pendingRender) drainPendingRender();
+    else if (staleShown) { staleBevPainted = false; showStale(); }
     else if (e.persisted && last && last.isRunning) showStale();
     else if (lastStale(monoNow())) showStale();
     /* bfcache 恢復時舊 ack 鏈已死，強制重排新鏈補 ack。 */

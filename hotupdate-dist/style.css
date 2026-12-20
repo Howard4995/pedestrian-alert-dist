@@ -881,21 +881,49 @@ summary{ cursor:pointer; min-height:48px; display:flex; align-items:center;
   .idle-msg .ver{ display:none; }
   .wrap:has(.errbox.show) .errbox{ max-height:76px; }
 }
-/* 橫向手機：主欄 flex 排列（v19 版面），按鈕永遠 ≥44px 不被裁 */
+/* 橫向手機：雙欄排列，按鈕永遠 ≥44px 不被裁。
+   舊單欄把 hero/banner/操作列全疊在 BEV 上下，393px 高的
+   橫向螢幕扣掉頂部預留與固定列後 BEV 只剩約 120px，
+   bridge.js 的 scale=(h-56)/6.6 只剩約 10px/m，雷達圖
+   被壓扁、距離環與標籤全擠在 ego 附近。改雙欄：左欄
+   BEV 吃滿可用高度（約 300px，scale 約 38px/m），右欄
+   疊 hero/banner/操作列。BEV 寬度只需約 7.6×scale
+   （約 300px）即不比高度更限縮 scale，故左欄封頂 42%，
+   其餘寬度全給右欄文字與按鈕；原生預覽小窗仍在右上，
+   hero/banner 的 preview-on 右側讓位（118px）照舊有效。 */
 @media (orientation:landscape) and (max-height:500px){
   /* 原生 chip/pill/預覽列 compact 時 top 12（ContentView），
      頂部預留由 safe+121 縮為 safe+60，差額全給 BEV。 */
   body{ padding-top:calc(env(safe-area-inset-top,0px) + 60px);
     padding-bottom:max(8px, env(safe-area-inset-bottom,0px)); }
-  .wrap{ display:flex; max-width:1020px; gap:6px; }
+  .wrap{ display:grid; max-width:1020px; gap:6px 10px;
+    grid-template-columns:minmax(260px,42%) minmax(0,1fr);
+    grid-template-rows:auto auto minmax(0,1fr); }
+  /* BEV 跨滿三列＝可用全高；min-height:0 保證極小高度時
+     先縮 BEV、永不把操作列擠出畫面。 */
+  .bev-wrap{ grid-column:1; grid-row:1 / 4; min-height:0; min-width:0; }
+  .hero{ grid-column:2; grid-row:1; min-width:0; }
+  .banner{ grid-column:2; grid-row:2; min-width:0;
+    /* 右欄與 hero/操作列共用高度，banner 封頂避免長警告
+       把操作列擠出畫面（overflow:hidden 已有，文字截斷
+       優於停止鈕消失；完整警告另有 global-banner/聲音）。 */
+    max-height:76px; }
+  .actions{ grid-column:2; grid-row:3; align-self:end; min-width:0; }
+  /* 操作列在右欄改兩列：啟動鈕整列（大觸控面）、
+     靜音/設定各半列，窄機型也不 ellipsis 掉文字。 */
+  .actions.floating-actions{ flex-wrap:wrap; }
+  .actions.floating-actions .btn.toggle-main{ flex:1 1 100%; }
+  .actions.floating-actions .btn.side{ flex:1 1 40%; }
   .toolbar{ display:none; }
   .eyebrow{ display:none; }
   .hero .obs-row{ display:none; }
   .hero .nearest-card{ padding-top:3px; padding-bottom:3px; }
+  /* 最近障礙副行橫向只留一行，把高度讓給 banner/操作列 */
+  .hero .nearest-sub{ -webkit-line-clamp:1; }
   .panel-head{ padding:8px 14px 12px; }
-  .bev-wrap .idle-msg{ padding-top:40px; }
-  .actions.floating-actions .btn{ height:48px; }
-  .bev-wrap{ min-height:0; }
+  /* panel-head 已隱藏，idle 說明不需再讓位 40px */
+  .bev-wrap .idle-msg{ padding-top:14px; }
+  .actions.floating-actions .btn{ height:46px; }
   .banner{ min-height:42px; font-size:16px; padding:6px 14px; }
   .nearest-card{ padding:7px 14px 8px; }
   .nearest-main b{ font-size:22px; }
