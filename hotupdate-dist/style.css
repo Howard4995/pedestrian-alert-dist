@@ -71,14 +71,13 @@
          （圖例/距離/盲區字皆淺色），CSS 底改淺色會洗掉對比，
          故 bev 視為地圖/影像內容島保留深底，外框走玻璃 rim。
          疊在其上的 idle/tilt/start-status 用 on-dark 文字。 --- */
-  --bev-bg:radial-gradient(120% 100% at 50% 108%,
-    #1B2836 0%, #101A26 55%, #0B1118 100%);
-  --on-dark:#F5F5F7;
-  --on-dark-2:rgba(245,245,247,.74);
-  --overlay-dark:rgba(11,17,24,.72);
-  --on-dark-caution:#F2C97A;
-  --on-dark-danger:#F0A08E;
-  --on-dark-ok:#8FD0A8;
+  --bev-bg:linear-gradient(180deg,#F2F3F5 0%,#E9EBEE 100%);
+  --on-dark:#1D2126;
+  --on-dark-2:rgba(29,33,38,.68);
+  --overlay-dark:rgba(255,255,255,.78);
+  --on-dark-caution:#7C5514;
+  --on-dark-danger:#A83A24;
+  --on-dark-ok:#2F6245;
 
   /* 原生狀態條已改 safeAreaInset 入流佔位（ContentView），
      不再疊 BEV；底部只留控制列與 safe area 的間距，

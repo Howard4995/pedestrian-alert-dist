@@ -371,7 +371,8 @@
           return toXY(pt.lat, pt.dist);
         }));
     }
-    ctx.fillStyle = "rgba(3,6,9,.66)";
+    ctx.fillStyle = "#E9EBEE"; ctx.fillRect(0, 0, w, h);
+    ctx.fillStyle = "rgba(120,130,140,.20)";
     ctx.beginPath(); ctx.rect(0, 0, w, h);
     if (visPoly) {
       ctx.moveTo(visPoly[0][0], visPoly[0][1]);
@@ -384,8 +385,8 @@
       ctx.moveTo(visPoly[0][0], visPoly[0][1]);
       visPoly.slice(1).forEach(function (pt) { ctx.lineTo(pt[0], pt[1]); });
       ctx.closePath();
-      ctx.fillStyle = "rgba(63,210,242,.08)"; ctx.fill();
-      ctx.strokeStyle = "rgba(63,210,242,.55)"; ctx.lineWidth = 1.4;
+      ctx.fillStyle = "rgba(255,255,255,.55)"; ctx.fill();
+      ctx.strokeStyle = "rgba(140,150,160,.45)"; ctx.lineWidth = 1.4;
       ctx.stroke();
       /* 近盲區形狀：ego 到可見區前緣之間的扇形（roll 時不對稱） */
       if (vis.nearD > 0.3) {
@@ -395,11 +396,11 @@
         ctx.lineTo(nl[0], nl[1]); ctx.lineTo(nr[0], nr[1]);
         ctx.closePath();
         ctx.fillStyle = p.blindZoneM > 1.2 ?
-          "rgba(255,197,49,.24)" : "rgba(143,163,181,.18)";
+          "rgba(242,201,122,.45)" : "rgba(160,170,180,.30)";
         ctx.fill();
-        ctx.strokeStyle = "rgba(255,197,49,.5)"; ctx.lineWidth = 1;
+        ctx.strokeStyle = "rgba(180,121,31,.55)"; ctx.lineWidth = 1;
         ctx.setLineDash([4, 4]); ctx.stroke(); ctx.setLineDash([]);
-        ctx.fillStyle = "rgba(255,233,176,.95)";
+        ctx.fillStyle = "rgba(124,85,20,.95)";
         ctx.font = "700 11.5px 'PingFang TC',sans-serif";
         ctx.textAlign = "center"; ctx.textBaseline = "middle";
         ctx.fillText("近盲區約 " + p.blindZoneM.toFixed(1) + "m",
@@ -417,10 +418,10 @@
     } else {
       ctx.beginPath(); ctx.rect(0, 0, 0, 0); ctx.clip();
     }
-    ctx.fillStyle = "rgba(63,210,242,.07)";
+    ctx.fillStyle = "rgba(180,190,200,.18)";
     ctx.fillRect(egoX - corridorHalf * scale, egoY - R,
       corridorHalf * 2 * scale, R);
-    ctx.strokeStyle = "rgba(63,210,242,.5)"; ctx.setLineDash([5, 5]);
+    ctx.strokeStyle = "rgba(140,150,160,.55)"; ctx.setLineDash([5, 5]);
     [-corridorHalf, corridorHalf].forEach(function (lat) {
       ctx.beginPath(); ctx.moveTo(egoX + lat * scale, egoY);
       ctx.lineTo(egoX + lat * scale, egoY - R); ctx.stroke();
@@ -428,13 +429,13 @@
     ctx.setLineDash([]);
     [3, 6].forEach(function (d) {
       if (d > rangeM) return;
-      ctx.strokeStyle = "rgba(143,163,181,.3)"; ctx.lineWidth = 1;
+      ctx.strokeStyle = "rgba(140,150,160,.35)"; ctx.lineWidth = 1;
       ctx.beginPath(); ctx.arc(egoX, egoY, d * scale, Math.PI, 2 * Math.PI);
       ctx.stroke();
     });
     ctx.restore();
     if (p.isRunning) {
-      ctx.fillStyle = "rgba(180,198,214,.9)";
+      ctx.fillStyle = "rgba(90,100,110,.9)";
       ctx.font = "12px 'PingFang TC',sans-serif";
       ctx.textAlign = "left"; ctx.textBaseline = "middle";
       [3, 6].forEach(function (d) {
@@ -442,15 +443,53 @@
       });
       /* 圖例：亮/黃/暗語意誠實標示，保守估計不冒充精確覆蓋 */
       ctx.font = "11px 'PingFang TC',sans-serif";
-      ctx.fillStyle = "rgba(8,13,19,.72)";
+      ctx.fillStyle = "rgba(255,255,255,.78)";
       var legend = visPoly ?
         (vis && vis.ring ? "亮區=地面可見（原生幾何）·暗區=未覆蓋" :
          "亮區=地面可見（保守）·暗區=未覆蓋") :
         "地面可見區未知，不宣稱覆蓋";
       var lw = ctx.measureText(legend).width + 12;
       ctx.fillRect(6, 6, Math.min(lw, w - 12), 20);
-      ctx.fillStyle = "rgba(220,235,247,.95)";
+      ctx.fillStyle = "rgba(60,70,80,.95)";
       ctx.fillText(legend, 12, 16.5);
+    }
+    /* FSD 風格立方體：以大概物理體積畫正方體框，不顯示類別。
+       payload 無尺寸欄位，依 superClass 概估邊長（公尺）。 */
+    function drawCube(cx, cy, sizeM, level, isTarget) {
+      var side = clamp(sizeM * scale, 14, 90);
+      var dx = side * 0.32, dy = -side * 0.32;
+      var x0 = cx - side / 2, y0 = cy - side / 2;
+      var faces = level === "danger" ? ["#E8A49A", "#D97B6C", "#C2452D"] :
+        level === "caution" ? ["#F2D492", "#E9B45C", "#B4791F"] :
+        ["#C9CED4", "#AEB6BF", "#8A939E"];
+      if (!p.gateReady) faces = ["#D4D9DE", "#BFC6CD", "#9AA3AD"];
+      ctx.lineJoin = "round";
+      // top face
+      ctx.beginPath();
+      ctx.moveTo(x0, y0); ctx.lineTo(x0 + dx, y0 + dy);
+      ctx.lineTo(x0 + side + dx, y0 + dy); ctx.lineTo(x0 + side, y0);
+      ctx.closePath(); ctx.fillStyle = faces[0]; ctx.fill();
+      // right face
+      ctx.beginPath();
+      ctx.moveTo(x0 + side, y0); ctx.lineTo(x0 + side + dx, y0 + dy);
+      ctx.lineTo(x0 + side + dx, y0 + side + dy); ctx.lineTo(x0 + side, y0 + side);
+      ctx.closePath(); ctx.fillStyle = faces[1]; ctx.fill();
+      // front face
+      ctx.fillStyle = faces[2];
+      ctx.fillRect(x0, y0, side, side);
+      ctx.strokeStyle = isTarget ? "#111113" : "rgba(255,255,255,.85)";
+      ctx.lineWidth = isTarget ? 2.2 : 1.2;
+      ctx.strokeRect(x0, y0, side, side);
+      ctx.beginPath();
+      ctx.moveTo(x0, y0); ctx.lineTo(x0 + dx, y0 + dy);
+      ctx.lineTo(x0 + side + dx, y0 + dy); ctx.lineTo(x0 + side + dx, y0 + side + dy);
+      ctx.lineTo(x0 + side, y0 + side);
+      ctx.stroke();
+    }
+    function cubeSizeM(o) {
+      return o.superClass === "vehicle" ? 1.8 :
+        o.superClass === "person" ? 0.6 :
+        o.superClass === "static" ? 0.8 : 1.0;
     }
     var obstacles = p.obstacles || [];
     var target = pickDisplayTarget(p);
@@ -470,21 +509,17 @@
         ctx.arc(egoX, egoY, Math.max(20, scale * 1.1),
           -Math.PI / 2 + brad - 0.22, -Math.PI / 2 + brad + 0.22);
         ctx.closePath(); ctx.fill();
+        drawCube(x, y, cubeSizeM(o), o.level, isTarget);
       } else if (o.dist == null) {
         var a2 = clamp((o.bearing || 0) * Math.PI / 180, -1.05, 1.05);
         x = egoX + Math.sin(a2) * (R - 14); y = egoY - Math.cos(a2) * (R - 14);
-        ctx.fillStyle = col; ctx.beginPath();
-        ctx.moveTo(x + Math.sin(a2) * 10, y - Math.cos(a2) * 10);
-        ctx.lineTo(x - 8, y + 8); ctx.lineTo(x + 8, y + 8);
-        ctx.closePath(); ctx.fill();
-        ctx.font = "700 15px sans-serif"; ctx.textAlign = "center";
-        ctx.textBaseline = "middle"; ctx.fillText("?", x, y + 16);
+        drawCube(x, y, cubeSizeM(o), o.level, isTarget);
+        ctx.fillStyle = "#333"; ctx.font = "700 15px sans-serif"; ctx.textAlign = "center";
+        ctx.textBaseline = "middle"; ctx.fillText("?", x, y + 26);
         ctx.textAlign = "left";
       } else if (o.dist > rangeM) {
-        x = clamp(egoX + (o.lat || 0) * scale, 16, w - 16); y = 16;
-        ctx.fillStyle = col; ctx.beginPath();
-        ctx.moveTo(x, 4); ctx.lineTo(x - 8, 18); ctx.lineTo(x + 8, 18);
-        ctx.closePath(); ctx.fill();
+        x = clamp(egoX + (o.lat || 0) * scale, 24, w - 24); y = 30;
+        drawCube(x, y, cubeSizeM(o), o.level, isTarget);
       } else {
         var rawX = egoX + (o.lat || 0) * scale;
         x = clamp(rawX, 12, w - 12); y = clamp(egoY - o.dist * scale, 12, h - 12);
@@ -494,31 +529,18 @@
           ctx.moveTo(x + dir * 10, y); ctx.lineTo(x - dir * 6, y - 8);
           ctx.lineTo(x - dir * 6, y + 8); ctx.closePath(); ctx.fill();
         } else {
-          ctx.beginPath();
-          if (o.level === "danger") {
-            ctx.moveTo(x, y - 9); ctx.lineTo(x - 9, y + 8); ctx.lineTo(x + 9, y + 8);
-            ctx.closePath(); ctx.fillStyle = col; ctx.fill();
-          } else if (o.level === "caution") {
-            ctx.moveTo(x, y - 9); ctx.lineTo(x + 8, y); ctx.lineTo(x, y + 9);
-            ctx.lineTo(x - 8, y); ctx.closePath();
-            ctx.fillStyle = col; ctx.fill();
-          } else if (o.inCorridor) {
-            ctx.arc(x, y, 5.5, 0, 2 * Math.PI); ctx.fillStyle = col; ctx.fill();
-          } else {
-            ctx.arc(x, y, 5.5, 0, 2 * Math.PI);
-            ctx.strokeStyle = col; ctx.lineWidth = 2; ctx.stroke();
-          }
+          drawCube(x, y, cubeSizeM(o), o.level, isTarget);
         }
         /* 目前地面可見區外的標記（深度/coasting 位置）加虛線圈，
            不讓人以為該處正被鏡頭看著 */
         if (visPoly && !pointInPolygon(x, y, visPoly)) {
           ctx.beginPath(); ctx.arc(x, y, 12, 0, 2 * Math.PI);
-          ctx.strokeStyle = "rgba(232,240,246,.75)"; ctx.lineWidth = 1.4;
+          ctx.strokeStyle = "rgba(90,100,110,.8)"; ctx.lineWidth = 1.4;
           ctx.setLineDash([3, 3]); ctx.stroke(); ctx.setLineDash([]);
         }
       }
       if (o.depthUnknown && o.dist != null && !o.tooClose) {
-        ctx.fillStyle = "#0a0e13";
+        ctx.fillStyle = "#FFFFFF";
         ctx.font = "700 11px sans-serif"; ctx.textAlign = "center";
         ctx.textBaseline = "middle"; ctx.fillText("?", x, y + 0.5);
         ctx.textAlign = "left";
@@ -526,7 +548,7 @@
       o._bevX = x; o._bevY = y;
     });
     if (target && p.gateReady && p.isRunning) {
-      var text = target.label + " " + target.distText;
+      var text = target.distText;
       ctx.font = "700 14px 'PingFang TC','Microsoft JhengHei',sans-serif";
       while (ctx.measureText(text).width > w - 24 && text.length > 4)
         text = text.slice(0, -2) + "…";
@@ -542,11 +564,14 @@
       ctx.textBaseline = "middle"; ctx.fillText(text, px + pw / 2, py + ph / 2 + 0.5);
       ctx.textAlign = "left";
     }
-    ctx.fillStyle = "#3fd2f2"; ctx.beginPath();
-    ctx.arc(egoX, egoY, 8, 0, 2 * Math.PI); ctx.fill();
-    ctx.strokeStyle = "#e8f0f6"; ctx.lineWidth = 2; ctx.stroke();
-    ctx.strokeStyle = "#3fd2f2"; ctx.lineWidth = 3; ctx.beginPath();
-    ctx.moveTo(egoX, egoY - 8); ctx.lineTo(egoX, egoY - 18); ctx.stroke();
+    /* 自己：下方行人（頭+身體），朝上 */
+    ctx.fillStyle = "#2B2F36";
+    ctx.beginPath(); ctx.arc(egoX, egoY - 14, 5.5, 0, 2 * Math.PI); ctx.fill();
+    ctx.beginPath();
+    if (ctx.roundRect) ctx.roundRect(egoX - 6, egoY - 7, 12, 20, 6);
+    else ctx.rect(egoX - 6, egoY - 7, 12, 20);
+    ctx.fill();
+    ctx.strokeStyle = "rgba(255,255,255,.9)"; ctx.lineWidth = 1.6; ctx.stroke();
   }
 
   /* ---------- 巨字自適應縮字（移植 fitNearestText） ---------- */
