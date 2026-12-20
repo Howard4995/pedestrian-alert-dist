@@ -1,23 +1,23 @@
 {
-  "version": "2026.12.20-16",
+  "version": "2026.12.20-17",
   "minShellVersion": "0.1.1",
   "files": [
     {
       "path": "bridge.js",
-      "sha256": "803f30dbe77123402f70603c6f7c01b7c35e7ac560e7beda98ceabe68e69e265",
-      "size": 103747
+      "sha256": "5945aadef983688b7a62f54ad6170a3121be621341fa71ad36e4dd826b53aef9",
+      "size": 105135
     },
     {
       "path": "index.html",
-      "sha256": "631f2b4a5906f7a74fa475f74544403c6905522539b8ad72df5c2be4ecfc4272",
-      "size": 20981
+      "sha256": "b4dcfd8bfbd171f50a81b1039c54c5c9d9c5a673ad855f534e3de5e47c61c7d6",
+      "size": 20678
     },
     {
       "path": "style.css",
-      "sha256": "cfc698487396df3b1f181f1c8f7459d077cde01a1a048c8882c966bc291cf36c",
+      "sha256": "dc37ec4458382c45d1f874e09a0b6ebb41fabe60216c076ea54790452b604112",
       "size": 46362
     }
   ],
   "parameters": {},
-  "signature": "vZ6zbXRMqwlr01KREbwTDnDpYvaQVRZ4Ur3pFk4US/S0cRC3qCgDaJXo2cRrAw6otS8Ip0VnWgjcua+8aZ6CCQ=="
+  "signature": "BYUsqAFv61SQYaCvLrrUPLOYXOhvfOKuD7vLyg8nwCC5KrXCva3e3MCCq+rgMVvMd/VoDRwCYUgULL+7NKzrCA=="
 }
