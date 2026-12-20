@@ -1346,12 +1346,9 @@
       (p.modeLabel ? p.modeLabel === "警告暫停" : !p.tiltValid);
     ov.classList.toggle("show", tiltPaused);
     if (tiltPaused) {
-      var tiltReason = p.modeLabel === "警告暫停" && p.nearestSub ? p.nearestSub :
-        (p.tiltDeg < 0 ? "手機後仰，後鏡頭沒有朝向路面，警告暫停" :
-         p.tiltDeg < 50 ? "角度太低，請把手機立起來，警告暫停" :
-         "角度太直，警告暫停");
-      ov.innerHTML = esc(tiltReason) +
-        '<span class="tilt-num mono">' + Math.round(p.tiltDeg) + '°</span>建議 58–66°';
+      /* 角度提示只留雷達圖左上角一個數字（原因在橫幅/巨字卡） */
+      ov.innerHTML = '<span class="tilt-num mono">' +
+        Math.round(p.tiltDeg) + '°</span>';
     }
 
     drawBev(p);
