@@ -1,5 +1,5 @@
 {
-  "version": "2026.12.20-14",
+  "version": "2026.12.20-15",
   "minShellVersion": "0.1.1",
   "files": [
     {
@@ -19,5 +19,5 @@
     }
   ],
   "parameters": {},
-  "signature": "n9TmNiE1HGXyuBsxzVDchL12aS0BaujIlai0nnSe5+VCr5AQCSw3kRhqFOUjSxA0SrWO90ECe/cWBoZL8FjdBg=="
+  "signature": "igeUgBQznrjgq+xORK5/Rr7KEDpfQxDWOqCuQtGRDWDe8ENln5tgxQZVMlDFKE8Tg0OEDZMYSh0BMDooEFDwAA=="
 }
