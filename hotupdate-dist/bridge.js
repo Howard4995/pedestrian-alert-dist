@@ -776,7 +776,7 @@
     var mute = $("btnMute");
     var rem = muted ? Math.max(1, remaining || 0) : 0;
     mute.textContent = pending ? (muted ? "靜音中…" : "取消中…") :
-      muted ? "靜音中" + rem + "秒" : "靜音30秒";
+      muted ? "剩" + rem + "秒" : "靜音30秒";
     mute.setAttribute("aria-label", pending ?
       (muted ? "靜音送出中，等待原生確認" : "取消靜音送出中，等待原生確認") :
       muted ? "靜音中，剩 " + rem + " 秒，點按取消靜音（只擋聲音，不擋震動）" :
@@ -1295,6 +1295,7 @@
     wrapEl.classList.toggle("danger", p.gateReady && ds.eff === "danger");
     wrapEl.classList.toggle("caution", p.gateReady && ds.eff === "caution");
     wrapEl.classList.toggle("paused", p.isRunning && !p.gateReady);
+    wrapEl.classList.toggle("preview-on", !!(p.isRunning && p.settings && p.settings.previewOn));
     $("idleMsg").classList.toggle("hidden", !!p.isRunning);
 
     /* P1 傾角覆蓋以原生裁決為準，不自行判定：payload 的 tiltValid 是
