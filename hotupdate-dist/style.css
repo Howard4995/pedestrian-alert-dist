@@ -375,7 +375,7 @@ button:focus-visible, input:focus-visible, summary:focus-visible{
 .nearest-main .nearest-dir{ flex:none; font-size:15px; font-weight:600;
   color:var(--ink-2); }
 .nearest-sub{ display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; overflow:hidden; font-size:13.5px; color:var(--ink-2); font-weight:500;
-  white-space:normal; overflow:visible; text-overflow:clip;
+  white-space:normal; overflow:hidden; text-overflow:ellipsis;
   overflow-wrap:anywhere; line-height:1.4; margin-top:1px; }
 .nearest-card .obs-row{ min-height:25px; margin-top:3px; gap:6px; }
 
@@ -432,7 +432,7 @@ button:focus-visible, input:focus-visible, summary:focus-visible{
 
 /* ---------- 動作列：主膠囊 glow＋ink 字，側鈕玻璃膠囊 ---------- */
 .actions{ flex:none; display:flex; gap:9px; }
-.btn{ height:52px; white-space:nowrap; border-radius:var(--radius-full);
+.btn{ height:52px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; border-radius:var(--radius-full);
   border:1px solid var(--rim); background:var(--glass-panel);
   color:var(--ink); font-size:17px; font-weight:600;
   padding:4px 6px; min-width:0; font-variant-numeric:tabular-nums; line-height:1.25;
@@ -722,8 +722,7 @@ summary{ cursor:pointer; min-height:48px; display:flex; align-items:center;
    故 absolute＋z-index 6（高於 canvas/idle-msg 5，低於
    tilt-overlay 8/start-status 9），不攔觸控；底用深色漸層
    保證在深色島與 canvas 繪圖上都可讀。 */
-.panel-head{ display:none; position:absolute; z-index:6; top:0; left:0; right:0;
-  display:flex; align-items:baseline; justify-content:space-between;
+.panel-head{ display:none !important; position:absolute; z-index:6; top:0; left:0; right:0; align-items:baseline; justify-content:space-between;
   gap:10px; padding:12px 18px 18px; pointer-events:none;
   border-radius:var(--radius-hero) var(--radius-hero) 0 0;
   background:linear-gradient(180deg,
