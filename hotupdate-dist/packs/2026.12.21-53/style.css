@@ -23,10 +23,10 @@
   --canvas:#E8E8E6; /* 全版淺灰底，與原生 theme 同值 */
   --well:#D9D9D6;
   --hairline:#C2C2BE;
-  --glass-panel:rgba(255,255,255,.72);
-  --glass-clear:rgba(255,255,255,.50);
-  --glass-opaque:rgba(248,248,246,.94);
-  --rim:rgba(255,255,255,.8);
+  --glass-panel:transparent;
+  --glass-clear:transparent;
+  --glass-opaque:var(--canvas);
+  --rim:transparent;
   --rim-gradient:linear-gradient(180deg,
     rgba(255,255,255,.95), rgba(255,255,255,.25));
   --ink:#111113;
@@ -38,8 +38,8 @@
   --mist:#DCE5EB;
   --atmosphere-scenic:none; /* 氛圍漸層已移除，全版灰底 */
   --glass-blur:24px;
-  --shadow-panel:0 10px 30px rgba(17,17,19,.07);
-  --shadow-chip:0 1px 3px rgba(0,0,0,.08);
+  --shadow-panel:none;
+  --shadow-chip:none;
   --radius-ribbon:8px;
   --radius-tile:24px;
   --radius-panel:26px;
@@ -72,7 +72,7 @@
   --bev-bg:linear-gradient(180deg,#E8E8E6 0%,#E8E8E6 100%); /* 雷達底淺灰，與頁面底同色（Howard 定案，不要深灰） */
   --on-dark:#1D2126;
   --on-dark-2:rgba(29,33,38,.68);
-  --overlay-dark:rgba(255,255,255,.78);
+  --overlay-dark:transparent;
   --on-dark-caution:#7C5514;
   --on-dark-danger:#A83A24;
   --on-dark-ok:#2F6245;
