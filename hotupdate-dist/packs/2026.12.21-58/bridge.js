@@ -1520,11 +1520,31 @@
      結構化涵蓋者補成項目（計數取聯集，不少報），
      severity 高→低排序。舊殼兩欄皆缺回 []，JS 前置
      檢查照舊把關，不因缺欄假裝無降級。 */
-  /* Howard 定案不顯示的降級項：不列文案、不計數
-     （安全判定仍用未濾清單，displayOnly 才濾）。 */
+  /* Howard 定案不顯示的降級項（Swift
+     HiddenDegradedDisplay 鏡像，針須同步）：聲音0、
+     幾何與深度不一致、框底裁切、落差、障礙物過多
+     含飽和變體（寬塊被拒/近距深度飽和/障礙飽和）。
+     不列文案、不計數；安全判定仍用未濾清單，
+     displayOnly 才濾。音量過低（非 0）照顯示。 */
+  var HIDDEN_DEGRADED_RE =
+    /音量為 0|警告聲聽不到|幾何與深度不一致|框底裁切|落差|障礙物過多|前方寬塊阻擋被拒絕判讀|近距深度飽和|障礙飽和|部分可能未列入/;
+  function hiddenDegradedSegment(seg) {
+    return HIDDEN_DEGRADED_RE.test(seg || "");
+  }
+  /* 切段濾：以 ·/；/; 切段，隱藏段移除、其餘段
+     保留；無隱藏段原樣回傳（與 Swift visibleText
+     同語意）。 */
+  function visibleDegradedText(text) {
+    var raw = typeof text === "string" ? text : "";
+    var segs = raw.split(/[·；;]/).map(function (x) {
+      return x.trim(); }).filter(function (x) {
+      return !!x; });
+    if (!segs.some(hiddenDegradedSegment)) return raw;
+    return segs.filter(function (x) {
+      return !hiddenDegradedSegment(x);
+    }).join(raw.indexOf("·") >= 0 ? " · " : "；");
+  }
   function degradedReasonItems(p, displayOnly) {
-    var HIDDEN_DEGRADED_RE =
-      /音量為 0|警告聲聽不到|幾何與深度不一致|框底裁切|落差|障礙物過多/;
     var items = [], seenText = Object.create(null);
     var raw = p && Array.isArray(p.degradedReasons) ?
       p.degradedReasons : [];
@@ -1556,9 +1576,19 @@
     });
     items.sort(function (a, b) {
       return b.severity - a.severity; });
-    if (displayOnly) items = items.filter(function (it) {
-      return !HIDDEN_DEGRADED_RE.test(it.text) &&
-        !HIDDEN_DEGRADED_RE.test(it.short); });
+    if (displayOnly) {
+      /* 切段濾而非整項丟：混合文案保留可見段並
+         計一項；short 隱藏但 text 有可見段時以
+         可見段前段為 short，不露隱藏短詞。 */
+      items = items.map(function (it) {
+        var text = visibleDegradedText(it.text);
+        var short = visibleDegradedText(it.short);
+        if (!short && text) short = text.slice(0, 24);
+        return { id: it.id, severity: it.severity,
+          short: short, text: text,
+          blocksDirection: it.blocksDirection };
+      }).filter(function (it) { return !!it.text; });
+    }
     return items;
   }
   /* validate 用 sanitize：欄位缺失（舊殼）不動；帶了
@@ -1652,7 +1682,10 @@
       return "⚠ 偵測中，但前方未全覆蓋（" + reason +
         "），仍請自己看路";
     }
-    return text;
+    /* 防禦濾：定案不顯示五項不進橫幅/globalBanner/
+       VO（原生 banner 本不含，殘留/舊殼防禦）。 */
+    var visible = visibleDegradedText(text);
+    return visible || "⚠ 無法確認前方是否安全";
   }
   /* 主畫面 banner 短版（Q1 殘留）：只留等級＋動作＋
      降級項數，一行可讀完、不靠截斷；完整理由不丟——
@@ -1743,10 +1776,15 @@
       }
     }
     if (parts.length) return parts.join(" · ");
-    /* 無行動資訊：短原文照留，長文只留第一短句。 */
-    if (sub.length <= 24) return sub;
-    var first = sub.split(/[·。；]/)[0].trim();
-    return first.length <= 24 ? first : "仍請自己看路";
+    /* 無行動資訊：先切段濾定案不顯示五項，命中
+       隱藏段不照留原文；濾後空改「仍請自己看路」，
+       短可見原文照留，長文只留第一短句。 */
+    var visibleSub = visibleDegradedText(sub);
+    if (!visibleSub) return "仍請自己看路";
+    if (visibleSub.length <= 24) return visibleSub;
+    var first = visibleSub.split(/[·。；]/)[0].trim();
+    return first.length <= 24 && first ? first :
+      "仍請自己看路";
   }
   /* 方向阻擋短詞（VO 附播）：Q5 結構化
      blocksDirection 為真相優先；缺欄退回原生 sub
@@ -5425,7 +5463,7 @@
     $("permGyro").textContent = p.gyroReady ? "已就緒" : (p.isRunning ? "無資料/未就緒" : "尚未啟動");
     $("permAudio").textContent = !p.settings.soundOn ? "已關閉" :
       p.muted ? "靜音中（剩 " + Math.max(1, p.muteRemaining) + " 秒，只擋聲音）" :
-      (p.soundReady ? "已就緒" : (p.isRunning ? "未就緒（音量/中斷）" : "尚未啟動"));
+      (p.soundReady ? "已就緒" : (p.isRunning ? "未就緒" : "尚未啟動"));
     $("permVib").textContent = !p.settings.vibrationOn ? "已關閉" :
       (p.vibrationReady ? "已就緒" :
         (p.isRunning ? "不可用（請靠聲音與畫面）" : "尚未啟動"));
