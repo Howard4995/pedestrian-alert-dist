@@ -4,13 +4,13 @@
   "files": [
     {
       "path": "bridge.js",
-      "sha256": "775f9c67ee6b480b615bdcea02c1490dfffe65d90f32afc3d817851b90ed0834",
-      "size": 313738
+      "sha256": "8701fd5a0d64ee196afa8f1cf264ba06093fb99f9b69093eec8a041a22034983",
+      "size": 314105
     },
     {
       "path": "index.html",
-      "sha256": "32a14974c9f55b3db4550e6b4ccaeb5001cc423c35605db90e119885922633ed",
-      "size": 26071
+      "sha256": "72d4331c09fad2e2852b7226dfeaa1313d18c245c88efea335776642fac73616",
+      "size": 26224
     },
     {
       "path": "style.css",
@@ -20,7 +20,7 @@
   ],
   "parameters": {
     "depthTargetFps": 20,
-    "detectionTargetFps": 20
+    "detectionTargetFps": 15
   },
-  "signature": "5MLh4Ij5EjkG1X169oj9Rha7ishYb2UM93j1007k/FcD/9/SnOw4iqhglA9vMs1XlUzmjjseRWZij8A7yCGTBg=="
+  "signature": "kvkVM3wBWjQGPbrIaEHep9yKC7FBXbTcN/fP9QycX0tWSfrN34zHICgG5uorA6ceOZU+clap7FHtQIfeZLOlBg=="
 }
