@@ -1,5 +1,5 @@
 {
-  "version": "2026.12.21-67",
+  "version": "2026.12.21-68",
   "minShellVersion": "0.1.6",
   "files": [
     {
@@ -20,7 +20,7 @@
   ],
   "parameters": {
     "depthTargetFps": 20,
-    "detectionTargetFps": 15
+    "detectionTargetFps": 20
   },
-  "signature": "lZ9XsZwA24+C6v9PR08Ij8H+jOl+easOsUOZ5q1onVrDNwiMB3HajoeH2lyUNRPEj3qMDWOgGbdF2OAWbcsYCg=="
+  "signature": "5MLh4Ij5EjkG1X169oj9Rha7ishYb2UM93j1007k/FcD/9/SnOw4iqhglA9vMs1XlUzmjjseRWZij8A7yCGTBg=="
 }
